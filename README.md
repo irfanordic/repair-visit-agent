@@ -1,4 +1,36 @@
-# Shramii repair visit simulator
+# Repair visit agent
+
+**Muhammed Irfan KV · Shramii AI/ML internship**
+
+A text simulator for tomorrow's repair calls. LangGraph routes each attempt. LangChain and Gemini extract Hindi or English replies and select grounded FAQ answers. PostgreSQL protects technician slots. MongoDB keeps transcripts and a human review queue.
+
+## Review the submission
+
+- [Three-minute captioned demo](https://github.com/irfanordic/repair-visit-agent/raw/refs/heads/main/submission/demo.mp4) · [Local MP4](submission/demo.mp4)
+- [Agent flow](submission/flow.pdf) · [One-page integration design](submission/integration.pdf)
+- [Eight observed test results](submission/results.md) · [Ten labeled examples](submission/examples.jsonl)
+- LangSmith [successful inspection FAQ](https://aws.smith.langchain.com/public/159e2cc1-f05d-46d0-b617-607d156bdb29/r) · [controlled database timeout](https://aws.smith.langchain.com/public/0d528621-8b8f-45e7-b8ca-dfdd65f202ef/r)
+
+## Quick start
+
+With Python 3.11+ and uv, run these commands from the repository root. The first four commands require no API keys or database.
+
+```sh
+uv sync --locked
+source .venv/bin/activate
+python -m unittest -q
+python trace_demo.py
+bash start-db.sh
+# Once PostgreSQL and MongoDB are ready
+python storage.py init
+python acceptance.py
+python demo_schedule.py
+```
+
+Use Podman, set RUNTIME=docker, or follow the native Linux instructions in Lesson 3. For live mock calls, copy .env.example to .env, add your Google key, select a supported model, and run `python calling.py --gemini --schedule --visit V002`. Use your own LangSmith region via LANGSMITH_ENDPOINT for tracing.
+
+The video replays CLI results with simulated extraction. Tests use fixed model responses and real scheduling logic. A human handoff is a stored review flag. The CLI handles one reply at a time. The proposed production webhooks and retry worker are design only.
+
 
 ## Lesson 1 — Follow one call through LangGraph
 
@@ -120,3 +152,9 @@ A table lock is simple for three technicians but limits parallel updates. The un
 Run `python calling.py --faq`, press 1 and ask “How much is the inspection fee?” Repeat with “How much will the repair cost?” Add --save to record the result and inspect unknowns with `python storage.py reviews`.
 
 [faq.json](faq.json) is a fictional service policy. [faq.py](faq.py) retrieves entries by shared words. Exact questions use approved wording immediately. In --gemini mode, LangChain asks Gemini to select a relevant retrieved source for paraphrases. Python checks that ID and prints only the stored answer. Unsupported prices go to review. The CLI handles one reply per run. collect_details means details are still needed.
+
+## Chapter 6 — LangSmith
+
+Run `python trace_demo.py` for an offline rehearsal. Set LANGSMITH_API_KEY in .env and run `python trace_demo.py --trace` to upload and verify two mock traces in the repair-visit-agent project. No Gemini or database credentials are needed. The FAQ succeeds. The cancellation deliberately raises a simulated database timeout in the decision node before any write. No booking changes occur.
+
+For a normal mock call with tracing, export LANGSMITH_TRACING=true and LANGSMITH_PROJECT=repair-visit-agent and run `python calling.py --gemini` with both keys in .env. Unset LANGSMITH_TRACING afterwards. Only use invented customer details. The demo prints private run IDs, not public reviewer links.
