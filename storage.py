@@ -68,6 +68,17 @@ def can_call(visit):
         return bool(row and row[0])
 
 
+def call_document(state, menu, call_id, timestamp, step, reason):
+    return {
+        "_id": call_id, "visit_id": state["visit_id"], "recorded_at": timestamp,
+        "transcript": {"menu": menu, "key": state["key"], "message": state["message"],
+                       "reply": state.get("reply")},
+        "details": state.get("details"),
+        "faq_source": state.get("source"),
+        "decision": {"step": step, "reason": reason, "handoff": step == "human_review"},
+    }
+
+
 def save_call(state, menu):
     return record_call(state, menu)["call_id"]
 
@@ -92,14 +103,7 @@ def record_call(state, menu, *, schedule=False):
                           WHERE id=(SELECT customer_id FROM visits WHERE id=%s)""",
                        (state["visit_id"],))
 
-    document = {
-        "_id": call_id, "visit_id": state["visit_id"], "recorded_at": timestamp,
-        "transcript": {"menu": menu, "key": state["key"], "message": state["message"],
-                       "reply": state.get("reply")},
-        "details": state.get("details"),
-        "faq_source": state.get("source"),
-        "decision": {"step": step, "reason": reason, "handoff": step == "human_review"},
-    }
+    document = call_document(state, menu, call_id, timestamp, step, reason)
     try:
         with mongo() as client:
             client.repair.calls.insert_one(document)

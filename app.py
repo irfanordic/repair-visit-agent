@@ -107,6 +107,8 @@ with work:
             last = state.history[-1]
             st.markdown(f"**{last['visit_id']} · {last['next_step'].replace('_',' ').title()}**")
             st.write(last["reason"])
+            if last.get("archive") == "Unavailable":
+                st.warning("Transcript archive unavailable. This session still has the call.")
             if last.get("details"):
                 with st.expander("Extracted fields"):
                     st.json(last["details"])

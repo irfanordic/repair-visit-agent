@@ -2,13 +2,16 @@
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+from pymongo.errors import PyMongoError
 from zoneinfo import ZoneInfo
 
 from repair.details import VisitDetails
-from repair.graph import build_graph
+from repair.graph import MENU, build_graph
 from repair.scheduling import schedule_visit, window
-from storage import ROOT, postgres, seed_bookings
+from storage import ROOT, postgres, seed_bookings, mongo, call_document
 
 
 class LocalTables:
@@ -72,7 +75,10 @@ def simulate(history, visit=None, scenario=None, hour=None):
         for previous in history:
             schedule_visit(db, previous["request"])
 
+        request = {}
+
         def decide(state):
+            request.update(state)
             step, reason = schedule_visit(db, state)
             return {"next_step": step, "reason": reason}
 
@@ -82,11 +88,6 @@ def simulate(history, visit=None, scenario=None, hour=None):
                 reply = f"AC leak, near the library. Tomorrow {window(hour)}."
             graph = build_graph(ExampleReply(hour, scenario), decision_agent=decide)
             result = graph.invoke(dict(visit_id=visit, key=key, reply=reply))
-            request = dict(result)
-            if result["next_step"] == "cancelled":
-                request["next_step"] = "process_cancellation"
-            if result["next_step"] == "rescheduled":
-                request["next_step"] = "check_availability"
             result["request"] = request
         rows = db.execute("""SELECT s.visit_id, c.name, t.name, s.start_hour
             FROM schedule s JOIN visits v ON v.id=s.visit_id
@@ -94,6 +95,27 @@ def simulate(history, visit=None, scenario=None, hour=None):
             ORDER BY s.start_hour, t.id""").fetchall()
         waiting = [row[0] for row in db.execute("""SELECT c.name FROM waiting_list w
                    JOIN customers c ON c.id=w.customer_id ORDER BY w.position""")]
+        if result:
+            result["call_id"] = uuid4().hex
+            if os.getenv("DATABASE_URL"):
+                db.execute("""CREATE TABLE IF NOT EXISTS demo_attempts (
+                    id text PRIMARY KEY, recorded_at timestamptz DEFAULT now(),
+                    visit_id text, outcome text, decision text, reason text)""")
+                db.execute("DELETE FROM demo_attempts WHERE recorded_at < now() - interval '1 day'")
+                db.execute("""INSERT INTO demo_attempts (id,visit_id,outcome,decision,reason)
+                              VALUES (%s,%s,%s,%s,%s)""",
+                           (result["call_id"], visit, result["outcome"], result["next_step"], result["reason"]))
+    if result and os.getenv("MONGODB_URI"):
+        document = call_document(result, MENU, result["call_id"], datetime.now(timezone.utc),
+                                 result["next_step"], result["reason"])
+        try:
+            with mongo() as client:
+                calls = client.repair.demo_calls
+                calls.create_index("recorded_at", expireAfterSeconds=86400)
+                calls.insert_one(document)
+            result["archive"] = "MongoDB"
+        except PyMongoError:
+            result["archive"] = "Unavailable"
     return rows, waiting, result
 
 

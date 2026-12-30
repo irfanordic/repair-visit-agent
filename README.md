@@ -4,6 +4,18 @@
 
 A text simulator for tomorrow's repair calls. LangGraph routes each attempt. LangChain and Gemini extract Hindi or English replies and select grounded FAQ answers. PostgreSQL protects technician slots. MongoDB keeps transcripts and a human review queue.
 
+## [Launch the interactive demo](https://repair-visit-agent.onrender.com)
+
+Try V001 at 11 AM (full), V002 at 4 PM (move), then cancel V003. Open Human review and Call history. Reset demo to begin again. Render's free service may need time to wake up.
+
+Run locally with `uv sync --locked` followed by `uv run streamlit run app.py`. The browser uses mock responses without API keys. The same graph powers the free-text Gemini CLI. See [architecture](docs/architecture.md) and the [three-minute walkthrough](docs/OBS-script.md).
+
+- `repair/` contains the shared graph, language and FAQ logic, scheduler and session replay.
+- `sql/` contains the PostgreSQL schema and query. `tests/` includes the dashboard tests.
+- `app.py` starts Streamlit. `calling.py` starts the CLI. `storage.py` manages database connections and records.
+- Set DATABASE_URL and MONGODB_URI in the server environment for PostgreSQL and MongoDB. Do not commit passwords. The web app uses temporary schedule tables and records mock attempts separately. Without these settings it uses in-memory SQLite and session history.
+
+
 ## Review the submission
 
 - [Three-minute captioned demo](https://github.com/irfanordic/repair-visit-agent/raw/refs/heads/main/submission/demo.mp4) · [Local MP4](submission/demo.mp4)
