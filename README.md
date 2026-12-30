@@ -85,3 +85,32 @@ PostgreSQL owns operational records. Foreign keys require a real visit for each 
 MongoDB keeps each conversation together as a document, including a nested transcript, optional extracted details and the decision. An unanswered call can have null details while an urgent call carries the full extraction. The document _id matches PostgreSQL call_responses.call_id. visit_id links all attempts for one appointment.
 
 The two writes are separate. If MongoDB fails after PostgreSQL commits, the CLI reports the call ID. Automated reconciliation is still pending. Human review currently means a queryable flag, without external notifications.
+
+## Chapter 4 — From a request to a booking decision
+
+Run `python demo_schedule.py` first. It uses temporary PostgreSQL tables and a fixed extractor, with no API calls or permanent booking changes. Follow the first four lines in order.
+
+| Input | Decision | Effect |
+|---|---|---|
+| V001 confirms 09–11 | confirmed | Keep Asha at 09 |
+| V001 requests 11–13 | human_review | All three technicians busy. Offer 16–18 and preserve 09 |
+| V002 requests 16–18 | rescheduled | Move with Ravi. Customer 11 takes Ravi at 09 |
+| V003 cancels | cancelled | Customer 12 takes Neha at 09 |
+
+After printing the schedule, the demo also tests a repeated cancellation, rollback, opt-out and an exhausted eligible queue. The repeated V004 lines show a forced rollback followed by a new attempt.
+
+### Live CLI with mock customers
+
+- `python calling.py --save --visit V003` logs the request only.
+- `python calling.py --schedule --visit V003` saves the call and **applies cancellation** if you press 2. Without Gemini, 1 and 3 stop at detail collection.
+- `python calling.py --schedule --gemini --visit V002` also interprets free text. Press 3 and try “AC leaking, near the library, tomorrow 4 PM to 6 PM.” This mode changes saved appointments and uses the Gemini API.
+- Inspect the result with `python storage.py schedule`, `python storage.py latest` and `python storage.py reviews`.
+
+### Read the code in execution order
+
+1. [calling.py](calling.py) registers the decision node only for --schedule. Each route ends there. Model calls and keyboard input happen before database locks.
+2. [storage.py](storage.py) opens a PostgreSQL transaction in record_call. It calls schedule_visit, then logs the resulting step and reason. Both commit together. The MongoDB transcript is a separate write.
+3. [scheduling.py](scheduling.py) leaves unresolved cases alone. For booking actions it serializes schedule writers, reads tomorrow's booking and checks the requested block. The four fixed start hours are 09, 11, 14 and 16 in India. An unsupported time needs review. Only explicit rescheduling can move a booking. A move prefers the original technician, then the lowest available technician ID.
+4. fill_vacancy considers only a newly released slot. We assume waiting customers accept any such block. It skips opted-out or already booked customers, assigns the first eligible person and removes their queue entry. If any SQL operation fails, the entire transaction rolls back.
+
+A table lock is simple for three technicians but limits parallel updates. The unique slot constraint remains the final safeguard. The review queue records suggested alternatives, which are not reserved. A person must follow up. Confirmation is recorded as a call outcome and leaves the assigned block intact.

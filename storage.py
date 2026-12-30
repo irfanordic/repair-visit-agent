@@ -37,18 +37,22 @@ def initialize():
         db.execute((ROOT / "schema.sql").read_text())
         if db.execute("SELECT EXISTS(SELECT FROM customers)").fetchone()[0]:
             return
-        for number in range(1, 15):
-            db.execute("INSERT INTO customers(id,name) VALUES (%s,%s)",
-                       (number, f"Customer {number}"))
-        for number, name in enumerate(["Asha", "Ravi", "Neha"], 1):
-            db.execute("INSERT INTO technicians VALUES (%s,%s)", (number, name))
-        for index in range(10):
-            visit = f"V{index + 1:03}"
-            db.execute("INSERT INTO visits VALUES (%s,%s)", (visit, index + 1))
-            db.execute("INSERT INTO schedule VALUES (%s,%s,CURRENT_DATE+1,%s)",
-                       (visit, index % 3 + 1, [9, 11, 14, 16][index // 3]))
-        for position in range(1, 5):
-            db.execute("INSERT INTO waiting_list VALUES (%s,%s)", (position, position + 10))
+        seed_bookings(db)
+
+
+def seed_bookings(db):
+    for number in range(1, 15):
+        db.execute("INSERT INTO customers(id,name) VALUES (%s,%s)",
+                   (number, f"Customer {number}"))
+    for number, name in enumerate(["Asha", "Ravi", "Neha"], 1):
+        db.execute("INSERT INTO technicians VALUES (%s,%s)", (number, name))
+    for index in range(10):
+        visit = f"V{index + 1:03}"
+        db.execute("INSERT INTO visits VALUES (%s,%s)", (visit, index + 1))
+        db.execute("INSERT INTO schedule VALUES (%s,%s,CURRENT_DATE+1,%s)",
+                   (visit, index % 3 + 1, [9, 11, 14, 16][index // 3]))
+    for position in range(1, 5):
+        db.execute("INSERT INTO waiting_list VALUES (%s,%s)", (position, position + 10))
 
 
 def can_call(visit):
@@ -60,10 +64,18 @@ def can_call(visit):
 
 
 def save_call(state, menu):
+    return record_call(state, menu)["call_id"]
+
+
+def record_call(state, menu, *, schedule=False):
+    from scheduling import schedule_visit
+
     call_id = uuid4().hex
     step = state["next_step"]
     reason = state.get("reason", state["message"])
     with postgres() as db:
+        if schedule:
+            step, reason = schedule_visit(db, state)
         recorded = db.execute("""
             INSERT INTO call_responses
                 (call_id, visit_id, raw_key, outcome, next_step, reason)
@@ -87,7 +99,7 @@ def save_call(state, menu):
             client.repair.calls.insert_one(document)
     except PyMongoError as exc:
         raise RuntimeError(f"PostgreSQL saved {call_id}. MongoDB write unconfirmed.") from exc
-    return call_id
+    return {"call_id": call_id, "next_step": step, "reason": reason}
 
 
 if __name__ == "__main__":

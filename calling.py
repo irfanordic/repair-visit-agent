@@ -1,4 +1,4 @@
-"""Lessons 1 and 2: simulate one call attempt for a mock repair visit."""
+"""Repair simulator: simulate one call attempt for a mock repair visit."""
 import json
 from details import decide, gemini_chain
 from typing import NotRequired, TypedDict
@@ -17,6 +17,7 @@ CHOICES = {
 class CallState(TypedDict):
     visit_id: str
     key: str
+    call_id: NotRequired[str]
     outcome: NotRequired[str]
     message: NotRequired[str]
     reply: NotRequired[str]
@@ -53,7 +54,7 @@ def handle_unresolved(state: CallState) -> dict:
     return {"next_step": "retry_menu" if state["outcome"] == "invalid_key" else "follow_up"}
 
 
-def build_graph(chain=None, read_reply=None):
+def build_graph(chain=None, read_reply=None, decision_agent=None):
     def extract(state: CallState) -> dict:
         reply = read_reply(state["message"]) if read_reply else state["reply"]
         if not reply.strip():
@@ -76,15 +77,25 @@ def build_graph(chain=None, read_reply=None):
     graph.add_node("unresolved", handle_unresolved)
     graph.add_edge(START, "call")
     graph.add_conditional_edges("call", route, ["details", "cancellation", "unresolved"])
+    finish = END
+    if decision_agent is not None:
+        graph.add_node("decision", decision_agent)
+        graph.add_edge("decision", END)
+        finish = "decision"
     if chain is None:
-        graph.add_edge("details", END)
+        graph.add_edge("details", finish)
     else:
         graph.add_node("extract", extract)
         graph.add_edge("details", "extract")
-        graph.add_edge("extract", END)
+        graph.add_edge("extract", finish)
     for node in ("cancellation", "unresolved"):
-        graph.add_edge(node, END)
+        graph.add_edge(node, finish)
     return graph.compile()
+
+
+def schedule_and_record(state: CallState) -> dict:
+    from storage import record_call
+    return record_call(state, MENU, schedule=True)
 
 
 if __name__ == "__main__":
@@ -93,29 +104,34 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--gemini", action="store_true", help="Send mock replies to Gemini")
     parser.add_argument("--save", action="store_true", help="Record this call in both databases")
+    parser.add_argument("--schedule", action="store_true",
+                        help="Apply decisions to tomorrow's schedule and save the call")
     parser.add_argument("--visit", default="V001")
     args = parser.parse_args()
-    if args.save:
+    if args.save or args.schedule:
         from storage import can_call, save_call
         if not can_call(args.visit):
             parser.error("Unknown visit or customer opted out. Call skipped.")
+    decision = schedule_and_record if args.schedule else None
     if args.gemini:
         try:
             chain = gemini_chain()
         except RuntimeError as error:
             parser.error(str(error))
-        agent = build_graph(chain, lambda question: input(question + "\nReply: "))
+        agent = build_graph(chain, lambda question: input(question + "\nReply: "), decision)
     else:
-        agent = build_graph()
+        agent = build_graph(decision_agent=decision)
     print(MENU)
     key = input("Key (Enter simulates no answer): ")
     result = agent.invoke({"visit_id": args.visit, "key": key})
-    if args.save:
+    if args.schedule:
+        print("Saved call", result["call_id"])
+    elif args.save:
         print("Saved call", save_call(result, MENU))
     if "reply" not in result:
         print(result["message"])
     if "details" in result:
         print(json.dumps(result["details"], indent=2, ensure_ascii=False))
-    if "reason" in result:
+    if "reason" in result and result["reason"] != result["message"]:
         print(result["reason"])
     print(f"{result['visit_id']} | {result['outcome']} -> {result['next_step']}")
