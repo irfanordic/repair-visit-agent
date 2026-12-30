@@ -13,7 +13,7 @@ Run locally with `uv sync --locked` followed by `uv run streamlit run app.py`. T
 - `repair/` contains the shared graph, language and FAQ logic, scheduler and session replay.
 - `sql/` contains the PostgreSQL schema and query. `tests/` includes the dashboard tests.
 - `app.py` starts Streamlit. `calling.py` starts the CLI. `storage.py` manages database connections and records.
-- Set DATABASE_URL and MONGODB_URI in the server environment for PostgreSQL and MongoDB. Do not commit passwords. The web app uses temporary schedule tables and records mock attempts separately. Without these settings it uses in-memory SQLite and session history.
+- Provision [the web log](sql/demo.sql) with a scoped repair_web role first. Set DATABASE_URL and MONGODB_URI in the server environment for PostgreSQL and MongoDB. Do not commit passwords. The web app uses temporary schedule tables and records mock attempts separately. Without these settings it uses in-memory SQLite and session history.
 
 
 ## Review the submission

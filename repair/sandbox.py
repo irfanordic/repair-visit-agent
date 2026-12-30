@@ -35,7 +35,8 @@ def tables():
     if os.getenv("DATABASE_URL"):
         with postgres() as db:
             db.execute(schema)
-            seed_bookings(db)
+            with db.pipeline():
+                seed_bookings(db)
             yield db
     else:
         tomorrow = datetime.now(ZoneInfo("Asia/Kolkata")).date() + timedelta(days=1)
@@ -98,9 +99,6 @@ def simulate(history, visit=None, scenario=None, hour=None):
         if result:
             result["call_id"] = uuid4().hex
             if os.getenv("DATABASE_URL"):
-                db.execute("""CREATE TABLE IF NOT EXISTS demo_attempts (
-                    id text PRIMARY KEY, recorded_at timestamptz DEFAULT now(),
-                    visit_id text, outcome text, decision text, reason text)""")
                 db.execute("DELETE FROM demo_attempts WHERE recorded_at < now() - interval '1 day'")
                 db.execute("""INSERT INTO demo_attempts (id,visit_id,outcome,decision,reason)
                               VALUES (%s,%s,%s,%s,%s)""",
