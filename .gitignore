@@ -7,3 +7,6 @@ assignment-report.md
 .agents/
 .aws/
 .codex/
+
+.db.env
+.local-db/

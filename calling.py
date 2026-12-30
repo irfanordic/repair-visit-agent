@@ -92,7 +92,13 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--gemini", action="store_true", help="Send mock replies to Gemini")
+    parser.add_argument("--save", action="store_true", help="Record this call in both databases")
+    parser.add_argument("--visit", default="V001")
     args = parser.parse_args()
+    if args.save:
+        from storage import can_call, save_call
+        if not can_call(args.visit):
+            parser.error("Unknown visit or customer opted out. Call skipped.")
     if args.gemini:
         try:
             chain = gemini_chain()
@@ -103,7 +109,9 @@ if __name__ == "__main__":
         agent = build_graph()
     print(MENU)
     key = input("Key (Enter simulates no answer): ")
-    result = agent.invoke({"visit_id": "V001", "key": key})
+    result = agent.invoke({"visit_id": args.visit, "key": key})
+    if args.save:
+        print("Saved call", save_call(result, MENU))
     if "reply" not in result:
         print(result["message"])
     if "details" in result:

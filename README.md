@@ -53,3 +53,35 @@ Read [details.py](details.py) in this order.
 Try 1 with “Actually, I will not be home.” Compare outcome (confirm) with details.intent (expected unavailable). Then try 3 with “फ्रिज खराब है, मंदिर के पास, सुबह 10 से 12 बजे।” Replace the time with “after lunch, maybe” and check whether preferred_slot becomes null.
 
 Run `.venv/bin/python -m unittest -v` offline. The tests substitute a sample model response inside the Gemini adapter. They verify prompt construction, parsing and routing, not live language understanding.
+
+## Lesson 3 — Follow one visit across two databases
+
+Use mock data only. From the project root run `uv sync --locked` and activate the environment with `source .venv/bin/activate`. Choose one startup method and keep using it. Both bind to localhost and generate a password in the ignored .db.env file. Keep that file for as long as the database volumes exist.
+
+- **Podman or Docker** — Run `bash start-db.sh` or `RUNTIME=docker bash start-db.sh`. Wait for both databases to finish starting. Use `podman stop repair-pg repair-mongo` or the Docker equivalent when done.
+- **Native Linux** — Requires PostgreSQL server tools on PATH, OpenSSL and MongoDB 8. Run `MONGOD="$(command -v mongod)" bash start-local.sh` for an installed mongod, or `bash start-local.sh` if the binary is in .local-db/mongod. Data stays in .local-db. Stop with `pg_ctl -D .local-db/pg stop` and `.local-db/mongod --dbpath "$PWD/.local-db/mongo" --shutdown` for the bundled local setup.
+
+### Try it without Gemini
+
+```sh
+python storage.py init
+python storage.py schedule
+python calling.py --save --visit V001
+python storage.py latest
+python check_storage.py
+python storage.py reviews
+```
+
+1. **Initialize** creates the [tables](schema.sql) and MongoDB index. On an empty database it adds 14 fictitious customers, 10 visits for tomorrow in India, 3 technicians and 4 people waiting. Repeating init preserves existing data. The seeded dates stay fixed across midnight.
+2. **Schedule** runs [this SQL query](schedule.sql). A JOIN follows IDs to look up names. The unique combination of technician, day and fixed two-hour block prevents two visits taking the same slot. These are initial bookings. Moving and replacing visits is a later lesson.
+3. **Call** accepts a key. Try 7, then run again and press Enter. Both attempts belong to V001 but each receives its own call_id. Without --gemini, 1 and 3 stop at the request for details. Add --gemini for live extraction using mock inputs only.
+4. **Latest** shows the most recent MongoDB document. Compare its _id with the call ID printed by the CLI.
+5. **Check** uses the original seeded layout, deliberately attempts a duplicate inside a rollback transaction and saves a simulated urgent V003 example to both databases. Each run adds one demo record. **Reviews** finds flagged documents using `db.calls.find({"decision.handoff": true})`.
+
+### Why two stores?
+
+PostgreSQL owns operational records. Foreign keys require a real visit for each attempt. A transaction commits the response and any do-not-call flag together. The saved-call CLI checks the flag before prompting. Read [storage.py](storage.py) from can_call to save_call.
+
+MongoDB keeps each conversation together as a document, including a nested transcript, optional extracted details and the decision. An unanswered call can have null details while an urgent call carries the full extraction. The document _id matches PostgreSQL call_responses.call_id. visit_id links all attempts for one appointment.
+
+The two writes are separate. If MongoDB fails after PostgreSQL commits, the CLI reports the call ID. Automated reconciliation is still pending. Human review currently means a queryable flag, without external notifications.
