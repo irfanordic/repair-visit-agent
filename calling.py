@@ -1,6 +1,7 @@
 """Repair simulator: simulate one call attempt for a mock repair visit."""
 import json
-from details import decide, gemini_chain
+from details import decide, gemini_model, make_chain
+from faq import answer, is_question, make_qa
 from typing import NotRequired, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -18,6 +19,7 @@ class CallState(TypedDict):
     visit_id: str
     key: str
     call_id: NotRequired[str]
+    source: NotRequired[str]
     outcome: NotRequired[str]
     message: NotRequired[str]
     reply: NotRequired[str]
@@ -54,12 +56,14 @@ def handle_unresolved(state: CallState) -> dict:
     return {"next_step": "retry_menu" if state["outcome"] == "invalid_key" else "follow_up"}
 
 
-def build_graph(chain=None, read_reply=None, decision_agent=None):
+def build_graph(chain=None, read_reply=None, decision_agent=None, qa=None, faq_only=False):
     def extract(state: CallState) -> dict:
         reply = read_reply(state["message"]) if read_reply else state["reply"]
         if not reply.strip():
             return {"reply": reply, "next_step": "human_review", "reason": "Empty reply."}
         try:
+            if faq_only or is_question(reply):
+                return {"reply": reply, **answer(reply, qa)}
             details = chain.invoke({"outcome": state["outcome"], "reply": reply})
             step, reason = decide(details)
         except Exception as error:
@@ -82,7 +86,7 @@ def build_graph(chain=None, read_reply=None, decision_agent=None):
         graph.add_node("decision", decision_agent)
         graph.add_edge("decision", END)
         finish = "decision"
-    if chain is None:
+    if chain is None and not faq_only:
         graph.add_edge("details", finish)
     else:
         graph.add_node("extract", extract)
@@ -103,6 +107,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--gemini", action="store_true", help="Send mock replies to Gemini")
+    parser.add_argument("--faq", action="store_true", help="Try a standalone FAQ question offline")
     parser.add_argument("--save", action="store_true", help="Record this call in both databases")
     parser.add_argument("--schedule", action="store_true",
                         help="Apply decisions to tomorrow's schedule and save the call")
@@ -115,10 +120,12 @@ if __name__ == "__main__":
     decision = schedule_and_record if args.schedule else None
     if args.gemini:
         try:
-            chain = gemini_chain()
+            model = gemini_model()
         except RuntimeError as error:
             parser.error(str(error))
-        agent = build_graph(chain, lambda question: input(question + "\nReply: "), decision)
+        agent = build_graph(make_chain(model), lambda q: input(q + "\nReply: "), decision, make_qa(model))
+    elif args.faq:
+        agent = build_graph(read_reply=lambda _: input("Question: "), decision_agent=decision, faq_only=True)
     else:
         agent = build_graph(decision_agent=decision)
     print(MENU)
@@ -130,6 +137,8 @@ if __name__ == "__main__":
         print("Saved call", save_call(result, MENU))
     if "reply" not in result:
         print(result["message"])
+    if "source" in result:
+        print("Source: faq.json /", result["source"])
     if "details" in result:
         print(json.dumps(result["details"], indent=2, ensure_ascii=False))
     if "reason" in result and result["reason"] != result["message"]:

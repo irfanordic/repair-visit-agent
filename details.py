@@ -51,7 +51,7 @@ def decide(details: VisitDetails) -> tuple[str, str]:
     return "check_availability", f"Details ready for {details.intent}."
 
 
-def gemini_chain():
+def gemini_model():
     import os
     from dotenv import load_dotenv
     from langchain_google_genai import ChatGoogleGenerativeAI
@@ -64,4 +64,8 @@ def gemini_chain():
         model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
         api_key=key, temperature=0, max_retries=1, timeout=30,
     )
-    return make_chain(model)
+    return model
+
+
+def gemini_chain():
+    return make_chain(gemini_model())

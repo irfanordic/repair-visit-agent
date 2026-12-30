@@ -1,0 +1,17 @@
+{
+  "inspection": {
+    "questions": ["How much is the inspection fee?", "What is the visit charge?", "How much does an inspection cost?", "जाँच का शुल्क कितना है?", "Inspection fee kitni hai?"],
+    "answer": "The inspection fee is ₹299. Repairs and parts are separate.",
+    "hindi": "जाँच का शुल्क ₹299 है। मरम्मत और पुर्जों का शुल्क अलग है।"
+  },
+  "cancellation": {
+    "questions": ["Is cancellation free?", "What is the cancellation fee?", "कैंसिल करने का शुल्क कितना है?"],
+    "answer": "Cancellation before the technician leaves for your home is free.",
+    "hindi": "तकनीशियन के निकलने से पहले अपॉइंटमेंट रद्द करना मुफ़्त है।"
+  },
+  "hours": {
+    "questions": ["What are your service hours?", "What time slots do you offer?", "आपके टाइम स्लॉट क्या हैं?"],
+    "answer": "Visit windows are 9–11 AM, 11 AM–1 PM, 2–4 PM and 4–6 PM, subject to availability.",
+    "hindi": "समय उपलब्धता के अनुसार सुबह 9–11, 11–1, दोपहर 2–4 और शाम 4–6 है।"
+  }
+}

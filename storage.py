@@ -92,6 +92,7 @@ def record_call(state, menu, *, schedule=False):
         "transcript": {"menu": menu, "key": state["key"], "message": state["message"],
                        "reply": state.get("reply")},
         "details": state.get("details"),
+        "faq_source": state.get("source"),
         "decision": {"step": step, "reason": reason, "handoff": step == "human_review"},
     }
     try:

@@ -114,3 +114,9 @@ After printing the schedule, the demo also tests a repeated cancellation, rollba
 4. fill_vacancy considers only a newly released slot. We assume waiting customers accept any such block. It skips opted-out or already booked customers, assigns the first eligible person and removes their queue entry. If any SQL operation fails, the entire transaction rolls back.
 
 A table lock is simple for three technicians but limits parallel updates. The unique slot constraint remains the final safeguard. The review queue records suggested alternatives, which are not reserved. A person must follow up. Confirmation is recorded as a call outcome and leaves the assigned block intact.
+
+## Chapter 5 — FAQ and mock prices
+
+Run `python calling.py --faq`, press 1 and ask “How much is the inspection fee?” Repeat with “How much will the repair cost?” Add --save to record the result and inspect unknowns with `python storage.py reviews`.
+
+[faq.json](faq.json) is a fictional service policy. [faq.py](faq.py) retrieves entries by shared words. Exact questions use approved wording immediately. In --gemini mode, LangChain asks Gemini to select a relevant retrieved source for paraphrases. Python checks that ID and prints only the stored answer. Unsupported prices go to review. The CLI handles one reply per run. collect_details means details are still needed.
