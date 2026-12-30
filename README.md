@@ -44,7 +44,7 @@ uv sync --locked
 
 No credentials or phone numbers are needed. Each run simulates one attempt for V001.
 
-Open [calling.py](calling.py). Start at the bottom with agent.invoke. The input is a dictionary with a visit ID and a raw key. That dictionary is the **state**, the information shared between steps.
+Open [calling.py](calling.py) and [the shared graph](repair/graph.py). Start at the bottom with agent.invoke. The input is a dictionary with a visit ID and a raw key. That dictionary is the **state**, the information shared between steps.
 
 1. The **call node** looks up the key and returns two additions to state, outcome and message. The graph keeps the original key and visit ID.
 2. The **conditional edge** calls route. Its return value names the next node. Try predicting the route for 3 before running it.
@@ -60,7 +60,7 @@ Open [calling.py](calling.py). Start at the bottom with agent.invoke. The input 
 
 **Exercise.** Compare 1 and 3. Both ask the same question. Why keep their outcomes distinct? A later scheduler needs to know whether to keep the original slot or look for a different one.
 
-The test in [test_calling.py](test_calling.py) runs the compiled graph for each row. It checks that the input survives, that routing is correct and that only the appropriate callers get the details question.
+The test in [test_calling.py](tests/test_calling.py) runs the compiled graph for each row. It checks that the input survives, that routing is correct and that only the appropriate callers get the details question.
 
 This milestone ends at the next-step label. It does not execute retries, store calls durably, parse the customer's reply or change bookings. Next, capture a free-text reply and check for a change of intent before making a scheduling decision.
 
@@ -74,13 +74,13 @@ Run `uv sync --locked` after updating dependencies. Keep using `python calling.p
 
 Use mock data only. A nonempty reply after 1 or 3 sends the prompt, keypad intent and reply to Gemini. API usage may incur charges. Change GEMINI_MODEL in .env if needed. Never commit or share .env.
 
-Read [details.py](details.py) in this order.
+Read [details.py](repair/details.py) in this order.
 
 1. **VisitDetails** defines a contract. A required key can still contain null. This lets the model explicitly say a time is unknown.
 2. **PROMPT** separates instructions from customer text. The original keypad choice gives context to a short reply.
 3. **make_chain** uses the LangChain pipe operator to pass the formatted prompt into Gemini. Structured output parses the result into VisitDetails. Validation checks types and allowed values. A plausible but mistaken interpretation can still pass.
 4. **decide** applies booking rules in Python. A complete request proceeds to availability checking only. This lesson never reserves a slot.
-5. **extract** in calling.py invokes the chain and stores the reply and parsed details alongside the original outcome. A failed extraction routes to human_review. These labels do not yet dispatch work to a human or persist an opt-out.
+5. **extract** in repair/graph.py invokes the chain and stores the reply and parsed details alongside the original outcome. A failed extraction routes to human_review. These labels do not yet dispatch work to a human or persist an opt-out.
 
 Try 1 with “Actually, I will not be home.” Compare outcome (confirm) with details.intent (expected unavailable). Then try 3 with “फ्रिज खराब है, मंदिर के पास, सुबह 10 से 12 बजे।” Replace the time with “after lunch, maybe” and check whether preferred_slot becomes null.
 
@@ -104,8 +104,8 @@ python check_storage.py
 python storage.py reviews
 ```
 
-1. **Initialize** creates the [tables](schema.sql) and MongoDB index. On an empty database it adds 14 fictitious customers, 10 visits for tomorrow in India, 3 technicians and 4 people waiting. Repeating init preserves existing data. The seeded dates stay fixed across midnight.
-2. **Schedule** runs [this SQL query](schedule.sql). A JOIN follows IDs to look up names. The unique combination of technician, day and fixed two-hour block prevents two visits taking the same slot. These are initial bookings. Moving and replacing visits is a later lesson.
+1. **Initialize** creates the [tables](sql/schema.sql) and MongoDB index. On an empty database it adds 14 fictitious customers, 10 visits for tomorrow in India, 3 technicians and 4 people waiting. Repeating init preserves existing data. The seeded dates stay fixed across midnight.
+2. **Schedule** runs [this SQL query](sql/schedule.sql). A JOIN follows IDs to look up names. The unique combination of technician, day and fixed two-hour block prevents two visits taking the same slot. These are initial bookings. Moving and replacing visits is a later lesson.
 3. **Call** accepts a key. Try 7, then run again and press Enter. Both attempts belong to V001 but each receives its own call_id. Without --gemini, 1 and 3 stop at the request for details. Add --gemini for live extraction using mock inputs only.
 4. **Latest** shows the most recent MongoDB document. Compare its _id with the call ID printed by the CLI.
 5. **Check** uses the original seeded layout, deliberately attempts a duplicate inside a rollback transaction and saves a simulated urgent V003 example to both databases. Each run adds one demo record. **Reviews** finds flagged documents using `db.calls.find({"decision.handoff": true})`.
@@ -142,7 +142,7 @@ After printing the schedule, the demo also tests a repeated cancellation, rollba
 
 1. [calling.py](calling.py) registers the decision node only for --schedule. Each route ends there. Model calls and keyboard input happen before database locks.
 2. [storage.py](storage.py) opens a PostgreSQL transaction in record_call. It calls schedule_visit, then logs the resulting step and reason. Both commit together. The MongoDB transcript is a separate write.
-3. [scheduling.py](scheduling.py) leaves unresolved cases alone. For booking actions it serializes schedule writers, reads tomorrow's booking and checks the requested block. The four fixed start hours are 09, 11, 14 and 16 in India. An unsupported time needs review. Only explicit rescheduling can move a booking. A move prefers the original technician, then the lowest available technician ID.
+3. [scheduling.py](repair/scheduling.py) leaves unresolved cases alone. For booking actions it serializes schedule writers, reads tomorrow's booking and checks the requested block. The four fixed start hours are 09, 11, 14 and 16 in India. An unsupported time needs review. Only explicit rescheduling can move a booking. A move prefers the original technician, then the lowest available technician ID.
 4. fill_vacancy considers only a newly released slot. We assume waiting customers accept any such block. It skips opted-out or already booked customers, assigns the first eligible person and removes their queue entry. If any SQL operation fails, the entire transaction rolls back.
 
 A table lock is simple for three technicians but limits parallel updates. The unique slot constraint remains the final safeguard. The review queue records suggested alternatives, which are not reserved. A person must follow up. Confirmation is recorded as a call outcome and leaves the assigned block intact.
@@ -151,7 +151,7 @@ A table lock is simple for three technicians but limits parallel updates. The un
 
 Run `python calling.py --faq`, press 1 and ask “How much is the inspection fee?” Repeat with “How much will the repair cost?” Add --save to record the result and inspect unknowns with `python storage.py reviews`.
 
-[faq.json](faq.json) is a fictional service policy. [faq.py](faq.py) retrieves entries by shared words. Exact questions use approved wording immediately. In --gemini mode, LangChain asks Gemini to select a relevant retrieved source for paraphrases. Python checks that ID and prints only the stored answer. Unsupported prices go to review. The CLI handles one reply per run. collect_details means details are still needed.
+[faq.json](repair/faq.json) is a fictional service policy. [faq.py](repair/faq.py) retrieves entries by shared words. Exact questions use approved wording immediately. In --gemini mode, LangChain asks Gemini to select a relevant retrieved source for paraphrases. Python checks that ID and prints only the stored answer. Unsupported prices go to review. The CLI handles one reply per run. collect_details means details are still needed.
 
 ## Chapter 6 — LangSmith
 

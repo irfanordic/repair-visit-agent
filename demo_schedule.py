@@ -1,7 +1,7 @@
 """Replay the graph against temporary PostgreSQL tables, without Gemini charges."""
-from calling import build_graph
-from details import VisitDetails
-from scheduling import schedule_visit
+from repair.graph import build_graph
+from repair.details import VisitDetails
+from repair.scheduling import schedule_visit
 from storage import ROOT, postgres, seed_bookings
 
 
@@ -15,7 +15,7 @@ class DemoExtractor:
 
 def demo(db):
     # Only this connection sees these tables. The real schedule is untouched.
-    schema = (ROOT / "schema.sql").read_text()
+    schema = (ROOT / "sql" / "schema.sql").read_text()
     db.execute(schema.replace("CREATE TABLE IF NOT EXISTS", "CREATE TEMP TABLE"))
     seed_bookings(db)
 
@@ -49,7 +49,7 @@ def demo(db):
     assert replacements == [(11, 2, 9), (12, 3, 9)]
     assert db.execute("SELECT count(*) FROM waiting_list").fetchone()[0] == 2
     print("Tomorrow's schedule in this demo:")
-    for row in db.execute((ROOT / "schedule.sql").read_text()):
+    for row in db.execute((ROOT / "sql" / "schedule.sql").read_text()):
         print(*row)
 
     # Verify that an aborted transaction also restores the waiting list.

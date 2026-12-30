@@ -1,9 +1,9 @@
 """Run the eight assignment cases using fixed extraction and temporary SQL tables."""
 import json
-from calling import build_graph
-from details import VisitDetails
+from repair.graph import build_graph
+from repair.details import VisitDetails
 from storage import ROOT, postgres, seed_bookings
-from scheduling import schedule_visit
+from repair.scheduling import schedule_visit
 
 folder = ROOT / "submission"
 samples = [json.loads(x) for x in (folder / "examples.jsonl").read_text().splitlines()]
@@ -17,7 +17,7 @@ class Extractor:
 
 
 def run(db):
-    db.execute((ROOT / "schema.sql").read_text().replace(
+    db.execute((ROOT / "sql" / "schema.sql").read_text().replace(
         "CREATE TABLE IF NOT EXISTS", "CREATE TEMP TABLE"))
     seed_bookings(db)
 

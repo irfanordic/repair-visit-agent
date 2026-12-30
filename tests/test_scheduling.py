@@ -1,7 +1,7 @@
 import unittest
 
-from scheduling import slot_hour
-from calling import build_graph
+from repair.scheduling import slot_hour
+from repair.graph import build_graph
 
 
 class SchedulingTests(unittest.TestCase):

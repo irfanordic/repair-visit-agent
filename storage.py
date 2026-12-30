@@ -1,4 +1,5 @@
 """Persistence for the repair simulator. Run with init, schedule or reviews."""
+import os
 import argparse
 import json
 from pathlib import Path
@@ -20,12 +21,16 @@ def password():
 
 
 def postgres():
+    if os.getenv("DATABASE_URL"):
+        return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=8, options="-c timezone=Asia/Kolkata")
     return psycopg.connect(host="127.0.0.1", port=55432, user="postgres",
                            password=password(), dbname="repair", connect_timeout=5,
                            options="-c timezone=Asia/Kolkata")
 
 
 def mongo():
+    if os.getenv("MONGODB_URI"):
+        return MongoClient(os.environ["MONGODB_URI"], serverSelectionTimeoutMS=5000)
     return MongoClient("127.0.0.1", 57017, username="repair", password=password(),
                        authSource="admin", serverSelectionTimeoutMS=5000)
 
@@ -34,7 +39,7 @@ def initialize():
     with mongo() as client:
         client.repair.calls.create_index("decision.handoff")
     with postgres() as db:
-        db.execute((ROOT / "schema.sql").read_text())
+        db.execute((ROOT / "sql" / "schema.sql").read_text())
         if db.execute("SELECT EXISTS(SELECT FROM customers)").fetchone()[0]:
             return
         seed_bookings(db)
@@ -68,7 +73,7 @@ def save_call(state, menu):
 
 
 def record_call(state, menu, *, schedule=False):
-    from scheduling import schedule_visit
+    from repair.scheduling import schedule_visit
 
     call_id = uuid4().hex
     step = state["next_step"]
@@ -112,7 +117,7 @@ if __name__ == "__main__":
         print("Databases ready. Existing bookings preserved.")
     elif action == "schedule":
         with postgres() as db:
-            for row in db.execute((ROOT / "schedule.sql").read_text()):
+            for row in db.execute((ROOT / "sql" / "schedule.sql").read_text()):
                 print(*row)
     else:
         with mongo() as client:

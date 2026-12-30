@@ -6,8 +6,8 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-from calling import build_graph
-from details import make_chain
+from repair.graph import build_graph
+from repair.details import make_chain
 
 
 class DetailTests(unittest.TestCase):

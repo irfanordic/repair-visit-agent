@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock
-from calling import build_graph
-from faq import Match, answer
+from repair.graph import build_graph
+from repair.faq import Match, answer
 
 
 class FAQTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 import unittest
 
-from calling import build_graph
+from repair.graph import build_graph
 
 
 class CallingTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 """Run against freshly seeded mock data. Leaves one labeled review example."""
 import psycopg
-from calling import MENU, build_graph
-from details import VisitDetails
+from repair.graph import MENU, build_graph
+from repair.details import VisitDetails
 from storage import initialize, postgres, mongo, save_call
 
 
